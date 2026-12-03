@@ -93,7 +93,6 @@ class LocalBlobStore implements BlobStore {
 class S3BlobStore implements BlobStore {
   private client: S3Client;
   private bucket: string;
-  private publicBase: string;
 
   constructor() {
     const bucket = process.env.S3_BUCKET;
@@ -116,10 +115,6 @@ class S3BlobStore implements BlobStore {
             }
           : undefined,
     });
-    const endpoint = (process.env.S3_ENDPOINT ?? "").replace(/\/$/, "");
-    this.publicBase = endpoint
-      ? `${endpoint}/${bucket}`
-      : `https://${bucket}.s3.${region}.amazonaws.com`;
   }
 
   async put(
@@ -161,10 +156,11 @@ class S3BlobStore implements BlobStore {
   }
 
   getUrl(key: string): string {
-    return `${this.publicBase}/${key
-      .split("/")
-      .map(encodeURIComponent)
-      .join("/")}`;
+    // Same-origin, served by GET /blobs/:key with the server's S3
+    // credentials. NEVER return a direct S3 URL: the bucket is private,
+    // so direct links 403 (Dec 2: every recipe photo failed to load live).
+    // The client uses photoUrl directly as an <img> src.
+    return `/blobs/${key.split("/").map(encodeURIComponent).join("/")}`;
   }
 }
 
