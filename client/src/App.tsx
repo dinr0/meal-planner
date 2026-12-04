@@ -3775,6 +3775,50 @@ const SORT_LABELS: Record<GrocerySort, string> = {
   az: "A–Z",
 };
 
+/* ---------------- Order-online stores ---------------- */
+// The stores don't expose a public "add these items to my cart" link, so
+// picking one copies the list and opens the store — the user searches for
+// the items there and adds them to the store's own cart. (True one-tap cart
+// transfer needs each store's partner API; Instacart is the one built for it.)
+type StoreOption = {
+  id: string;
+  name: string;
+  tagline: string;
+  url: string;
+  tile: string;
+};
+
+const STORE_OPTIONS: StoreOption[] = [
+  {
+    id: "amazon",
+    name: "Amazon Fresh",
+    tagline: "Groceries, pantry + household",
+    url: "https://www.amazon.com/fresh",
+    tile: "bg-[#FFF1D6] text-[#B25E00]",
+  },
+  {
+    id: "walmart",
+    name: "Walmart",
+    tagline: "Groceries + everyday essentials",
+    url: "https://www.walmart.com",
+    tile: "bg-[#DCEBFF] text-[#0058B5]",
+  },
+  {
+    id: "target",
+    name: "Target",
+    tagline: "Groceries, home + more",
+    url: "https://www.target.com",
+    tile: "bg-[#FFE1E1] text-[#C00]",
+  },
+  {
+    id: "instacart",
+    name: "Instacart",
+    tagline: "Delivery from stores near you",
+    url: "https://www.instacart.com",
+    tile: "bg-[#DFF5D8] text-[#2E7D1E]",
+  },
+];
+
 function GroceriesView({
   weekStart,
   data,
@@ -3794,6 +3838,7 @@ function GroceriesView({
   const [error, setError] = useState<string | null>(null);
   const [sort, setSort] = useState<GrocerySort>("aisle");
   const [shareNote, setShareNote] = useState<string | null>(null);
+  const [showStores, setShowStores] = useState(false);
   const [hiddenRecipes, setHiddenRecipes] = useState<string[]>([]);
   const addInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -3880,6 +3925,18 @@ function GroceriesView({
         ? "Shared — send it to your store or delivery app to place the order."
         : "Copied — paste it into your store or delivery app to place the order.",
     );
+  };
+
+  // Open the store in a new tab (synchronously, so popup blockers allow it),
+  // then copy the list so the user can search for the items there and add
+  // them to the store's own cart.
+  const orderFromStore = (store: StoreOption) => {
+    window.open(store.url, "_blank", "noopener,noreferrer");
+    setShowStores(false);
+    setShareNote(
+      `List copied — search for your items at ${store.name} and add them to your cart. Stores don't let apps put items straight into their carts yet.`,
+    );
+    navigator.clipboard.writeText(listText()).catch(() => undefined);
   };
 
   const renderAutoItem = (item: AutoItem, showSource: boolean) => {
@@ -3992,14 +4049,16 @@ function GroceriesView({
 
           <button
             type="button"
-            onClick={doShareList}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-full border-2 border-[var(--accent)] bg-[var(--surface)] py-3 font-bold text-[var(--accent)]"
+            onClick={() => setShowStores(true)}
+            disabled={totalCount === 0}
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-full border-2 border-[var(--accent)] bg-[var(--surface)] py-3 font-bold text-[var(--accent)] disabled:opacity-50"
           >
             <ShoppingCart className="h-5 w-5" /> Order online
           </button>
           <div className="mt-1.5 flex items-center justify-between gap-2">
             <p className="text-xs text-[var(--dim)]">
-              Hands the list to your store or delivery app — there's no checkout inside this app.
+              Pick a store — your list is copied so you can add the items to their cart. There's no
+              checkout inside this app.
             </p>
             <a
               href={`mailto:?subject=${encodeURIComponent("Grocery list")}&body=${encodeURIComponent(listText())}`}
@@ -4009,6 +4068,82 @@ function GroceriesView({
             </a>
           </div>
           {shareNote && <p className="mt-1 text-sm text-[var(--dim)]">{shareNote}</p>}
+
+          {showStores && (
+            <div
+              className="fixed inset-0 z-20 flex items-end justify-center bg-black/40"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Choose a store to order from"
+              onClick={() => setShowStores(false)}
+            >
+              <div
+                className="w-full max-w-2xl rounded-t-3xl bg-[var(--surface)] p-5 pb-safe shadow-[var(--shadow-pop)]"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-serif text-2xl">Where do you want to order?</h3>
+                    <p className="mt-1 text-sm text-[var(--dim)]">
+                      Your list is copied, then the store opens — search for your items there and
+                      add them to their cart.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowStores(false)}
+                    aria-label="Close"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-alt)] text-[var(--dim)]"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+                <ul className="mt-4 space-y-2">
+                  {STORE_OPTIONS.map((store) => (
+                    <li key={store.id}>
+                      <button
+                        type="button"
+                        onClick={() => orderFromStore(store)}
+                        className="flex w-full items-center gap-3 rounded-2xl bg-[var(--surface-alt)] px-4 py-3 text-left"
+                      >
+                        <span
+                          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xl font-bold ${store.tile}`}
+                        >
+                          {store.name[0]}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-bold">{store.name}</span>
+                          <span className="block text-sm text-[var(--dim)]">{store.tagline}</span>
+                        </span>
+                        <ChevronRight className="h-5 w-5 shrink-0 text-[var(--dim)]" />
+                      </button>
+                    </li>
+                  ))}
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowStores(false);
+                        void doShareList();
+                      }}
+                      className="flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left"
+                    >
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-alt)] text-[var(--accent)]">
+                        <Share2 className="h-5 w-5" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-bold">Just share the list</span>
+                        <span className="block text-sm text-[var(--dim)]">
+                          Send it to any app instead
+                        </span>
+                      </span>
+                      <ChevronRight className="h-5 w-5 shrink-0 text-[var(--dim)]" />
+                    </button>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          )}
 
           {autoItems.length === 0 ? (
             <div className="relative mt-5 overflow-hidden rounded-[var(--radius)] bg-[var(--surface)] px-6 py-10 text-center shadow-[var(--shadow-card)]">
